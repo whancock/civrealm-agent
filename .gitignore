@@ -216,3 +216,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ===== Project-specific (CivRealm agent) =====
+games/
+logs/
+traces/
+.repl_view/
+
+# Reference PDFs (third-party / copyrighted)
+resources/
+
+# Local editor / tool settings
+.claude/settings.local.json
+
+# OS
+Thumbs.db

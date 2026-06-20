@@ -1,0 +1,136 @@
+; ============================================================
+; quantities.kif
+; All measurable quantities in the CivRealm domain, typed by
+; the entity they belong to.
+;
+; Predicates used:
+;   (isa X CityQuantity)    - X is a city-level quantity
+;   (isa X UnitQuantity)    - X is a unit-level quantity
+;   (isa X TileQuantity)    - X is a tile-level quantity
+;   (isa X PlayerQuantity)  - X is a player-level quantity
+;
+; Python variable names from civrealm observations are noted
+; in comments for traceability.
+; ============================================================
+
+
+; ============================================================
+; CITY QUANTITIES
+; ============================================================
+
+; ---- Food & Growth ------------------------------------------
+
+(isa FoodProduction  CityQuantity)  ; prod_food
+(isa FoodConsumption CityQuantity)  ; implied by size * 2
+(isa FoodSurplus     CityQuantity)  ; surplus_food
+(isa FoodStock       CityQuantity)  ; food_stock
+(isa GranarySize     CityQuantity)  ; granary_size
+(isa TurnsToGrowth   CityQuantity)  ; granary_turns (positive = growth, negative = starvation)
+
+; ---- Production (Shields) -----------------------------------
+
+(isa ShieldProduction CityQuantity)  ; prod_shield
+(isa ShieldSurplus    CityQuantity)  ; surplus_shield
+(isa ShieldStock      CityQuantity)  ; shield_stock (accumulated toward current build)
+(isa CityWaste        CityQuantity)  ; city_waste (shield waste)
+(isa TurnsToComplete  CityQuantity)  ; turns_to_prod_complete
+
+; ---- Trade & Corruption -------------------------------------
+
+(isa TradeProduction  CityQuantity)  ; prod_trade
+(isa TradeSurplus     CityQuantity)  ; surplus_trade
+(isa Corruption       CityQuantity)  ; city_corruption
+
+; ---- Output allocations (city-level shares) -----------------
+
+(isa CityGoldOutput     CityQuantity)  ; prod_gold
+(isa CityScienceOutput  CityQuantity)  ; science (city)
+(isa CityLuxuryOutput   CityQuantity)  ; luxury (city)
+
+; ---- Population & Happiness ---------------------------------
+
+(isa CitySize      CityQuantity)  ; size (population units)
+(isa HappyCount    CityQuantity)  ; ppl_happy
+(isa ContentCount  CityQuantity)  ; ppl_content
+(isa UnhappyCount  CityQuantity)  ; ppl_unhappy
+(isa AngryCount    CityQuantity)  ; ppl_angry
+(isa CityState     CityQuantity)  ; state (1=Disorder, 2=Peace, 3=Celebrating)
+
+; ---- Environment --------------------------------------------
+
+(isa CityPollution       CityQuantity)  ; city_pollution
+(isa DistanceFromCapital CityQuantity)  ; implied (affects corruption)
+
+; ---- Unit upkeep burden on a city ---------------------------
+
+(isa CityUnitFoodUpkeep   CityQuantity)  ; sum of upkeep_food across home units
+(isa CityUnitShieldUpkeep CityQuantity)  ; sum of upkeep_shield
+(isa CityUnitGoldUpkeep   CityQuantity)  ; sum of upkeep_gold
+
+
+; ============================================================
+; UNIT QUANTITIES
+; ============================================================
+
+(isa HP               UnitQuantity)  ; hp / health
+(isa MaxHP            UnitQuantity)  ; type_hp
+(isa AttackStrength   UnitQuantity)  ; type_attack_strength
+(isa DefenseStrength  UnitQuantity)  ; type_defense_strength
+(isa Firepower        UnitQuantity)  ; type_firepower
+(isa MovesLeft        UnitQuantity)  ; moves_left
+(isa MaxMoveRate      UnitQuantity)  ; type_move_rate
+(isa VisionRadius     UnitQuantity)  ; type_vision_radius_sq
+(isa BuildCost        UnitQuantity)  ; type_build_cost (shields to produce)
+(isa UnitFoodUpkeep   UnitQuantity)  ; upkeep_food
+(isa UnitShieldUpkeep UnitQuantity)  ; upkeep_shield
+(isa UnitGoldUpkeep   UnitQuantity)  ; upkeep_gold
+(isa VeteranLevel     UnitQuantity)  ; veteran
+
+
+; ============================================================
+; TILE QUANTITIES
+; ============================================================
+
+(isa TileFood         TileQuantity)  ; output[O_FOOD]
+(isa TileShield       TileQuantity)  ; output[O_SHIELD]
+(isa TileTradeOutput  TileQuantity)  ; output[O_TRADE]
+(isa MovementCost     TileQuantity)  ; movement points to enter tile
+
+
+; ============================================================
+; PLAYER QUANTITIES
+; ============================================================
+
+; ---- Treasury -----------------------------------------------
+
+(isa GoldTreasury  PlayerQuantity)  ; gold
+(isa Culture       PlayerQuantity)  ; culture
+
+; ---- Rate allocation (sum to 100) ---------------------------
+
+(isa TaxRate     PlayerQuantity)  ; tax
+(isa ScienceRate PlayerQuantity)  ; science (rate)
+(isa LuxuryRate  PlayerQuantity)  ; luxury (rate)
+
+; ---- Aggregate outputs after rate allocation ----------------
+
+(isa TotalGoldIncome    PlayerQuantity)  ; gold income per turn
+(isa TotalScienceOutput PlayerQuantity)  ; total_bulbs_prod
+(isa TotalLuxuryOutput  PlayerQuantity)  ; derived from luxury rate
+
+; ---- Research -----------------------------------------------
+
+(isa BulbsResearched  PlayerQuantity)  ; bulbs_researched
+(isa ResearchCost     PlayerQuantity)  ; researching_cost
+(isa TechUpkeep       PlayerQuantity)  ; tech_upkeep
+(isa ResearchProgress PlayerQuantity)  ; bulbs_researched / researching_cost
+
+; ---- Cities -------------------------------------------------
+
+(isa CityCount         PlayerQuantity)  ; number of cities owned
+(isa CityCreated       PlayerQuantity)  ; event quantity: founding adds one city
+
+; ---- Diplomatic stance --------------------------------------
+
+(isa DiplomaticStance  PlayerQuantity)  ; DS_WAR .. DS_ALLIANCE
+(isa AIAttitude        PlayerQuantity)  ; love (Genocidal .. Worshipful)

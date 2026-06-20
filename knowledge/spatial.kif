@@ -1,0 +1,292 @@
+; ============================================================
+; spatial.kif
+; Spatial region types, containment relations, and unit groupings.
+;
+; Extends entities.kif with a SpatialRegion branch.
+; Follows Cyc spatial-ontology conventions:
+;   - Regions are first-class entities subtyped into geographic,
+;     city-centred, player-level, tactical, and grouping categories.
+;   - Spatial predicates are binary or ternary Cyc-style relations.
+;   - Region-geometry facts (radius, shape) are class-level properties.
+;
+; New entity branch:
+;   SpatialRegion  (subclass of Thing, peer to CivEntity)
+;
+; Predicates introduced here:
+;   (spatiallySubsumes R1 R2)     R1 wholly contains R2
+;   (bordersOn R1 R2)             R1 and R2 share at least one boundary tile (symmetric)
+;   (adjacent T1 T2)              T1 and T2 are direct Moore-neighbourhood tiles
+;   (cardinallyAdjacentTo T1 T2)  T1 and T2 are N/S/E/W neighbours only
+;   (regionContains R T)          tile T falls within region R
+;   (centerTile R T)              T is the defining centre tile of region R
+;   (regionOwner R P)             player P politically controls region R
+;   (regionRadius RType N)        instances of RType extend N tiles from centre
+;   (regionShape RType Shape)     geometric shape of the region type
+;   (memberOfStack U S)           unit U belongs to tile-stack S
+;   (stackLocation S T)           stack S occupies tile T
+;   (memberOfArmy U A)            unit U is assigned to army group A
+;   (armyObjective A Obj)         army group A is pursuing objective Obj
+;   (armyStage A Stage)           current operational stage of army group A
+; ============================================================
+
+
+; ============================================================
+; ROOT CLASS
+; ============================================================
+
+; SpatialRegion is a peer of CivEntity — regions are abstract extents,
+; not individual game objects, but they can contain or be associated with
+; CivEntities (Tiles, Cities, Units, Players).
+(subclass SpatialRegion Thing)
+
+
+; ============================================================
+; GEOGRAPHIC REGIONS
+; Determined by terrain topology; persistent across the game.
+; ============================================================
+
+(subclass GeographicRegion SpatialRegion)
+
+; A connected landmass.  Corresponds to a single continent_id value
+; in the civrealm tile observation.  One game map has 1..N landmasses.
+(subclass Landmass GeographicRegion)
+
+; A connected body of water (ocean, inland sea, lake).  Tiles with
+; terrain Ocean or Coast that share connectivity form one WaterBody.
+(subclass WaterBody GeographicRegion)
+
+; Land tiles that are directly adjacent to at least one water tile.
+; Relevant for city placement (harbours, trade routes), naval access,
+; and coastal defence.
+(subclass CoastalZone GeographicRegion)
+
+; A narrow land corridor connecting two larger landmasses, or a
+; narrow sea passage between two water bodies.  High strategic value
+; as a natural chokepoint.
+(subclass Isthmus GeographicRegion)
+
+; A mountain range or highland belt that restricts land movement.
+; Units pay extra movement through it and it offers defensive bonus.
+(subclass MountainPass GeographicRegion)
+
+; A river corridor.  In Freeciv rivers appear as tile extras;
+; crossing a river without a bridge costs extra movement and
+; negates the defender's terrain bonus for the attacker.
+(subclass RiverCorridor GeographicRegion)
+
+
+; ============================================================
+; CITY-CENTRED REGIONS
+; Defined relative to a specific city; re-evaluated each turn.
+; ============================================================
+
+(subclass CityRegion SpatialRegion)
+
+; The "big fat cross" (BFC): all tiles a city can assign citizens to
+; work.  In the classic ruleset this is a radius-2 fat-cross (all tiles
+; within Chebyshev distance 2 except the four diagonal corners), giving
+; 21 workable tiles including the city centre tile itself.
+(subclass CityWorkableZone CityRegion)
+(regionRadius CityWorkableZone 2)
+(regionShape  CityWorkableZone FatCross)
+
+; Tiles politically owned by the city.  Starts equal to the workable
+; zone; can expand through cultural pressure or shrink if the city is
+; captured.  Determines where the player may build tile improvements.
+(subclass CityNationalTerritory CityRegion)
+(regionShape CityNationalTerritory Irregular)
+
+; Tiles from which the city centre has line-of-sight.  In classic
+; Freeciv a city provides vision equal to the workable zone (radius 2).
+(subclass CityVisionField CityRegion)
+(regionRadius CityVisionField 2)
+(regionShape  CityVisionField FatCross)
+
+
+; ============================================================
+; PLAYER-LEVEL (CIVILISATION) REGIONS
+; Aggregated across all of one player's cities.
+; ============================================================
+
+(subclass PlayerRegion SpatialRegion)
+
+; Union of all CityNationalTerritory tiles for one player.
+; The full political extent of the civilisation.
+(subclass CivilizationTerritory PlayerRegion)
+
+; The outer ring of CivilizationTerritory — tiles that are owned but
+; adjacent to unowned or enemy-owned tiles.  Key zone for defensive
+; placement and expansion decisions.
+(subclass CivilizationBorder PlayerRegion)
+
+; Interior tiles surrounded on all sides by friendly territory.
+; Low threat; high production focus.
+(subclass CivilizationHomeland PlayerRegion)
+
+; Unclaimed tiles reachable and suitable for founding a new city.
+; Computed by combining landmass connectivity with city-placement rules
+; (min distance from existing cities, tile yield, etc.).
+(subclass ExpansionFrontier PlayerRegion)
+
+
+; ============================================================
+; TACTICAL REGIONS
+; Dynamic; tied to unit positions and combat events.
+; ============================================================
+
+(subclass TacticalRegion SpatialRegion)
+
+; Tiles from which a specific unit can observe (has vision of).
+; Radius and shape depend on unit type and terrain.
+(subclass UnitVisionField TacticalRegion)
+
+; Tiles that a unit can directly attack from its current tile.
+; For most ground units this is the MooreNeighborhood (radius 1, 8 tiles).
+; Ranged units (Catapult, Cannon, Artillery) have a larger AttackRange.
+; Air units use a separate BombardRange subtype.
+(subclass AttackRange TacticalRegion)
+(subclass MeleeAttackRange AttackRange)
+(subclass RangedAttackRange AttackRange)
+(subclass BombardRange AttackRange)
+
+(regionRadius MeleeAttackRange  1)
+(regionShape  MeleeAttackRange  MooreNeighborhood)
+
+; Tiles adjacent to a unit that the unit "contests" — enemy units
+; entering or leaving these tiles must stop (classic ZoC rules).
+; Equivalent to MeleeAttackRange for most unit types.
+(subclass ZoneOfControl TacticalRegion)
+(regionRadius ZoneOfControl 1)
+(regionShape  ZoneOfControl MooreNeighborhood)
+
+; The shared boundary zone between friendly CivilizationTerritory and
+; hostile (or neutral) territory.  The front line is the primary arena
+; for offensive and defensive action.
+(subclass FrontLine TacticalRegion)
+
+; A contiguous region containing tiles where active or recent combat
+; has occurred (units destroyed, cities attacked, bombardments).
+; Fluid; grows around hot-spots and shrinks as combat resolves.
+(subclass Battlefield TacticalRegion)
+
+; Tiles that require a defensive garrison — typically city tiles,
+; border tiles adjacent to enemy units, or strategic chokepoints.
+(subclass DefensePerimeter TacticalRegion)
+
+; A narrow passage (isthmus, mountain gap, river ford) whose control
+; confers strategic advantage.  Corresponds to geographic Isthmus or
+; MountainPass that is contested or at risk.
+(subclass StrategicChoke TacticalRegion)
+
+
+; ============================================================
+; UNIT GROUPINGS
+; Spatially-grounded collections of units.
+; ============================================================
+
+(subclass UnitGrouping SpatialRegion)
+
+; All units co-located on the same tile.  Subject to stacking limits.
+; The tile acts as the extent of the stack.
+(subclass UnitStack UnitGrouping)
+(regionRadius UnitStack 0)
+(regionShape  UnitStack SingleTile)
+
+; A named collection of land units assigned to a shared tactical or
+; strategic objective.  May span multiple tiles while assembling or
+; advancing.  Corresponds to a "task force" or "army corps" concept.
+(subclass ArmyGroup UnitGrouping)
+
+; A named collection of naval units (ships) assigned to a shared
+; objective (blockade, invasion, exploration).
+(subclass NavalFleet UnitGrouping)
+
+
+; ============================================================
+; REGION SHAPE VOCABULARY
+; Values for regionShape assertions.
+; ============================================================
+
+(isa FatCross         RegionShape)  ; radius-2 Chebyshev disk minus 4 far corners (21 tiles)
+(isa MooreNeighborhood RegionShape) ; all 8 tiles immediately surrounding a centre tile
+(isa VonNeumannNeighborhood RegionShape) ; 4 cardinal (N/S/E/W) neighbours only
+(isa SingleTile       RegionShape)  ; exactly one tile (stack, city centre)
+(isa Irregular        RegionShape)  ; no fixed geometry; computed at runtime
+
+(subclass RegionShape Thing)
+
+
+; ============================================================
+; ARMY OBJECTIVE VOCABULARY
+; Values for armyObjective assertions.
+; ============================================================
+
+(subclass ArmyObjective Thing)
+
+(isa DefendCity      ArmyObjective)  ; garrison or reinforce a specific city
+(isa DefendRegion    ArmyObjective)  ; hold a border zone or chokepoint
+(isa AttackCity      ArmyObjective)  ; besiege and capture a target city
+(isa AttackUnit      ArmyObjective)  ; destroy a specific enemy unit or stack
+(isa AdvanceToFront  ArmyObjective)  ; move to the front line
+(isa Explore         ArmyObjective)  ; reveal fog-of-war in an area
+(isa EscortSettler   ArmyObjective)  ; protect a settler moving to a founding site
+(isa EscortCaravan   ArmyObjective)  ; protect a trade caravan
+(isa Pillage         ArmyObjective)  ; destroy enemy tile improvements
+(isa Blockade        ArmyObjective)  ; cut a strategic route or coastal access
+
+
+; ============================================================
+; ARMY STAGE VOCABULARY
+; Values for armyStage assertions.
+; ============================================================
+
+(subclass ArmyStage Thing)
+
+(isa Assembling  ArmyStage)  ; units are gathering toward a rendezvous tile
+(isa Advancing   ArmyStage)  ; army is moving toward its objective
+(isa Engaging    ArmyStage)  ; army is in active contact with the enemy
+(isa Holding     ArmyStage)  ; army is fortified in place
+(isa Withdrawing ArmyStage)  ; army is retreating to a safe zone
+(isa Disbanded   ArmyStage)  ; army has been dissolved; units reassigned
+
+
+; ============================================================
+; SPATIAL CONTAINMENT HIERARCHY
+; Class-level spatiallySubsumes facts express that every instance
+; of the subregion type is contained within some instance of the
+; superregion type (holding player constant where applicable).
+; ============================================================
+
+; A city's national territory is contained within the civilisation's territory.
+(spatiallySubsumes CivilizationTerritory CityNationalTerritory)
+
+; The civilisation's border is a subset of its territory.
+(spatiallySubsumes CivilizationTerritory CivilizationBorder)
+
+; The homeland is the interior remainder after removing the border.
+(spatiallySubsumes CivilizationTerritory CivilizationHomeland)
+
+; Every city workable zone is contained in its city's national territory
+; (at founding; territory may later shrink under cultural pressure).
+(spatiallySubsumes CityNationalTerritory CityWorkableZone)
+
+; A unit stack occupies exactly one tile, which lies within some larger region.
+; (Instance-level assertions use regionContains at runtime.)
+
+; A front line lies along the civilisation border.
+(spatiallySubsumes CivilizationBorder FrontLine)
+
+
+; ============================================================
+; ADJACENCY CONSTRAINTS
+; bordersOn expresses that two region types routinely share a boundary.
+; These are class-level regularities, not exhaustive instance facts.
+; ============================================================
+
+(bordersOn CivilizationBorder ExpansionFrontier)
+(bordersOn FrontLine          Battlefield)
+(bordersOn Landmass           WaterBody)
+(bordersOn CoastalZone        WaterBody)
+(bordersOn CoastalZone        Landmass)
+
+

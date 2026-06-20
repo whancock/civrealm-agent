@@ -1,0 +1,41 @@
+; ============================================================
+; policy.kif
+; Default action/goal policies.
+;
+; These facts let the decision layer look up role-level defaults and
+; one-shot controller choices instead of hardcoding goal pairs or
+; civrealm action names in Python.
+;
+; Predicates:
+;   (roleGoal Role Direction Quantity)
+;       The default (direction, quantity) goal pursued by actors in
+;       Role, independent of the agent's top-level strategic goal.
+;       E.g. workers always improve tiles toward CitySize (the food/
+;       shield/trade chains run through tile improvements); settlers,
+;       when founding serves the active goal, found cities toward
+;       CityCount.  Role and Quantity are KB vocabulary already used
+;       elsewhere (processBoundTo, isa ... PlayerQuantity, ...).
+;
+;   (preferredAction Category ActionName)
+;       The action a one-shot controller should commit to, if available,
+;       for the given Category.
+;
+;   (defaultAction Category ActionName)
+;       Fallback action(s) for an actor with no goal-aligned action
+;       available, tried in the order listed.
+; ============================================================
+
+(roleGoal Worker  maximize CitySize)
+(roleGoal Settler maximize CityCount)
+
+; Gov controller: tax/science/luxury split committed once at game start.
+; 60% science / 10% luxury / 30% tax — balanced early game: enough
+; research to unlock relevant techs, enough income to support units
+; and buildings.
+(preferredAction TaxPolicy set_sci_lux_tax_60_10_30)
+
+; Units with no goal-aligned action available default to holding
+; position rather than wandering randomly.
+(defaultAction Idle auto_explore)
+(defaultAction Idle fortify)
+(defaultAction Idle keep_activity)

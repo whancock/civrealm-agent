@@ -1,0 +1,37 @@
+; ============================================================
+; ruleset.kif
+; Knowledge admitted directly from the Freeciv manual / ruleset.
+;
+; This is the home for facts that are *designed and documented* rather
+; than learnable from experience.  Tech prerequisites are the clearest
+; case: "farmland requires Refrigeration" is a rule of the game, written
+; down in the ruleset — there is nothing to induce.  Admitting it here
+; stops the planner from repeatedly proposing tech-gated processes the
+; environment will never offer (which otherwise churn as
+; precondition_invalidated failures every turn).
+;
+; To add another gated process, add one (processRequiresTech ...) line.
+; ============================================================
+
+; ---- Tech prerequisites for worker processes ----------------------------
+; (processRequiresTech Process Tech)
+;   Process cannot be applied until the player has researched Tech.
+;   Tech names are KB constants (civrealm display names with spaces
+;   removed — see agent.oracle.normalize_tech).
+
+(processRequiresTech TileFarmland Refrigeration)
+(processRequiresTech TileRailroad  Railroad)
+
+
+; ---- Tech-gate satisfaction ---------------------------------------------
+; (techSatisfied Process) holds when Process has no tech prerequisite, or
+; when its prerequisite has been researched.  (hasTech ?tech) is an
+; outsourced predicate answered from the live observation
+; (agent.oracle.has_tech), not from stored facts.
+
+(<= (techSatisfied ?p)
+    (not (processRequiresTech ?p ?t)))
+
+(<= (techSatisfied ?p)
+    (processRequiresTech ?p ?t)
+    (hasTech ?t))

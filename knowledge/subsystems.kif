@@ -1,0 +1,127 @@
+; ============================================================
+; subsystems.kif
+; Functional subsystems following Forbus & Hinrichs (2019),
+; "Qualitative Reasoning about Investment Decisions."
+;
+; Design:
+;   - Subsystems are abstract quantities, typed as FunctionalSubsystem.
+;   - They sit at the TOP of the influence graph: concrete quantities
+;     (CitySize, TradeSurplus, ...) influence them via the standard
+;     positiveInfluence / negativeInfluence predicates defined in
+;     influences.kif.  No new predicate is needed.
+;   - Backward search through the influence graph at runtime closes the
+;     loop from any subsystem down to primitive actions.
+;
+; Predicates introduced here:
+;   (techAddsSystemCapability <tech> <system>)
+;       Researching <tech> adds capability to <system>.
+; ============================================================
+
+
+; ============================================================
+; SUBSYSTEM DEFINITIONS
+; ============================================================
+
+(isa GrowthSystem        FunctionalSubsystem)
+(isa EconomicSystem      FunctionalSubsystem)
+(isa ResearchSystem      FunctionalSubsystem)
+(isa AwarenessSystem     FunctionalSubsystem)
+(isa MilitarySystem      FunctionalSubsystem)
+(isa TransportationSystem FunctionalSubsystem)
+
+
+; ============================================================
+; SUBSYSTEMS AS NODES IN THE INFLUENCE GRAPH
+;
+; These edges plug the subsystems into the top of the causal
+; graph already defined in influences.kif.  Backward search
+; from a subsystem node will propagate through these edges
+; and into the rest of the graph automatically.
+; ============================================================
+
+; ---- Growth -------------------------------------------------
+; A civilization's growth capacity is measured primarily by how
+; many cities it has and how quickly they can grow.
+(positiveInfluence CitySize      GrowthSystem)
+(positiveInfluence FoodSurplus   GrowthSystem)
+(positiveInfluence GranarySize   GrowthSystem)
+
+; ---- Economic -----------------------------------------------
+; Economic capacity = ability to generate and accumulate wealth.
+(positiveInfluence TradeSurplus    EconomicSystem)
+(positiveInfluence GoldTreasury    EconomicSystem)
+(positiveInfluence CityGoldOutput  EconomicSystem)
+
+; ---- Research -----------------------------------------------
+; Research capacity = rate of technological advancement.
+(positiveInfluence CityScienceOutput ResearchSystem)
+(positiveInfluence BulbsResearched   ResearchSystem)
+(positiveInfluence ResearchProgress  ResearchSystem)
+
+; ---- Awareness ----------------------------------------------
+; Situational awareness = knowledge of rivals and diplomatic reach.
+(positiveInfluence DiplomaticStance AwarenessSystem)
+(positiveInfluence AIAttitude       AwarenessSystem)
+
+; ---- Military -----------------------------------------------
+; Military capacity = ability to project force and defend territory.
+(positiveInfluence HP               MilitarySystem)
+(positiveInfluence AttackStrength   MilitarySystem)
+(positiveInfluence DefenseStrength  MilitarySystem)
+(positiveInfluence VeteranLevel     MilitarySystem)
+
+; ---- Transportation -----------------------------------------
+; Transportation capacity = mobility of units and trade efficiency.
+(negativeInfluence MovementCost    TransportationSystem)   ; lower cost = better
+(positiveInfluence TileTradeOutput TransportationSystem)   ; roads boost trade
+
+
+; ============================================================
+; TECH ADDS SYSTEM CAPABILITY
+; (techAddsSystemCapability <tech> <system>)
+;
+; Used by Algorithm 1 (research decisions): choose the first
+; researchable tech that adds capability to the highest-priority
+; system that currently lacks it.
+; ============================================================
+
+; Growth techs
+(techAddsSystemCapability Pottery         GrowthSystem)  ; Granary (paper Table 1)
+(techAddsSystemCapability Construction    GrowthSystem)  ; Aqueduct
+(techAddsSystemCapability Sanitation      GrowthSystem)  ; Sewer
+
+; Economic techs
+(techAddsSystemCapability Currency        EconomicSystem)  ; Marketplace (paper Table 1)
+(techAddsSystemCapability Trade           EconomicSystem)  ; Caravan / trade routes
+(techAddsSystemCapability Banking         EconomicSystem)  ; Bank
+(techAddsSystemCapability Economics       EconomicSystem)  ; Stock Exchange
+(techAddsSystemCapability Industrialization EconomicSystem)
+
+; Research techs
+(techAddsSystemCapability Writing         ResearchSystem)   ; Library (paper Table 1)
+(techAddsSystemCapability Philosophy      ResearchSystem)
+(techAddsSystemCapability Education       ResearchSystem)   ; University
+(techAddsSystemCapability Computers       ResearchSystem)   ; Research Lab
+
+; Awareness techs
+(techAddsSystemCapability Writing         AwarenessSystem)  ; Diplomat (paper Table 1)
+(techAddsSystemCapability Espionage       AwarenessSystem)  ; Spy
+
+; Military techs
+(techAddsSystemCapability Wheel           MilitarySystem)   ; Chariot (paper Table 1)
+(techAddsSystemCapability WarriorCode     MilitarySystem)   ; Archer
+(techAddsSystemCapability BronzeWorking   MilitarySystem)   ; Phalanx
+(techAddsSystemCapability IronWorking     MilitarySystem)   ; Swordsmen
+(techAddsSystemCapability HorsebackRiding MilitarySystem)   ; Horsemen
+(techAddsSystemCapability Mathematics     MilitarySystem)   ; Catapult
+(techAddsSystemCapability Chivalry        MilitarySystem)   ; Knight
+(techAddsSystemCapability Gunpowder       MilitarySystem)   ; Musketeer
+(techAddsSystemCapability Chemistry       MilitarySystem)   ; Cannon
+(techAddsSystemCapability Conscription    MilitarySystem)   ; Rifleman
+(techAddsSystemCapability Automobile      MilitarySystem)   ; Tank
+
+; Transportation techs
+(techAddsSystemCapability BridgeBuilding  TransportationSystem)  ; (paper Table 1)
+(techAddsSystemCapability Railroad        TransportationSystem)
+(techAddsSystemCapability Navigation      TransportationSystem)  ; ocean travel
+(techAddsSystemCapability Magnetism       TransportationSystem)  ; better ships

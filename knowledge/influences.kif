@@ -1,0 +1,235 @@
+; ============================================================
+; influences.kif
+; Qualitative causal influences between quantities.
+;
+; Predicates used:
+;   (positiveInfluence X Y)          - increasing X tends to increase Y (I+)
+;   (negativeInfluence X Y)          - increasing X tends to decrease Y (I-)
+;   (positiveInfluence X Y Context)  - influence holds in context of entity type
+;   (negativeInfluence X Y Context)  - same, negative
+;
+; Sign composition: I+(X,Y) and I+(Y,Z) => I+(X,Z)
+;                   I+(X,Y) and I-(Y,Z) => I-(X,Z)
+;
+; All influences are monotonic unless noted otherwise.
+; ============================================================
+
+
+; ============================================================
+; FOOD & POPULATION CYCLE
+; ============================================================
+
+; Tile food output accumulates into city food production
+(positiveInfluence TileFood FoodProduction City)
+
+; Food production minus consumption yields surplus
+(positiveInfluence FoodProduction FoodSurplus)
+(negativeInfluence FoodConsumption FoodSurplus)
+
+; Surplus drives stock accumulation each turn
+(positiveInfluence FoodSurplus FoodStock)
+
+; Stock filling the granary triggers growth
+(positiveInfluence FoodStock    CitySize)   ; when stock >= granary_size
+(negativeInfluence GranarySize  TurnsToGrowth)  ; larger granary = more turns to fill
+(negativeInfluence FoodSurplus  TurnsToGrowth)  ; more surplus = fewer turns to grow
+
+; Larger cities consume more food and generate more unhappiness
+(positiveInfluence CitySize FoodConsumption)
+(positiveInfluence CitySize UnhappyCount)
+
+; Starvation path: negative surplus drains stock and eventually shrinks city
+(negativeInfluence FoodSurplus CitySize)   ; when surplus persistently negative
+
+; Granary building reduces food lost on growth (implicit: larger effective GranarySize)
+(positiveInfluence GranarySize FoodStock)  ; granary retains food on growth
+
+
+; ============================================================
+; PRODUCTION (SHIELDS) CYCLE
+; ============================================================
+
+(positiveInfluence TileShield       ShieldProduction City)
+(positiveInfluence ShieldProduction ShieldSurplus)
+(negativeInfluence CityWaste        ShieldSurplus)
+(negativeInfluence CityUnitShieldUpkeep ShieldSurplus)
+
+; Surplus accumulates toward current build item
+(positiveInfluence ShieldSurplus  ShieldStock)
+(negativeInfluence ShieldStock    TurnsToComplete)  ; more accumulated = fewer turns left
+
+; Waste increases with city size and corruption pressure
+(positiveInfluence CitySize    CityWaste)
+(positiveInfluence Corruption  CityWaste)
+
+
+; ============================================================
+; TRADE, CORRUPTION & GOLD CYCLE
+; ============================================================
+
+(positiveInfluence TileTradeOutput TradeProduction City)
+
+; Corruption erodes trade (increases with distance from capital)
+(positiveInfluence DistanceFromCapital Corruption)
+(negativeInfluence Corruption          TradeSurplus)
+(positiveInfluence TradeProduction     TradeSurplus)
+
+; Trade surplus is split by player rate allocation
+(positiveInfluence TradeSurplus  CityGoldOutput)
+(positiveInfluence TradeSurplus  CityScienceOutput)
+(positiveInfluence TradeSurplus  CityLuxuryOutput)
+
+; Player rate dials amplify the respective share
+(positiveInfluence TaxRate     CityGoldOutput)
+(positiveInfluence ScienceRate CityScienceOutput)
+(positiveInfluence LuxuryRate  CityLuxuryOutput)
+
+; City outputs flow into player totals
+(positiveInfluence CityGoldOutput    TotalGoldIncome)
+(positiveInfluence CityScienceOutput TotalScienceOutput)
+(positiveInfluence CityLuxuryOutput  TotalLuxuryOutput)
+
+; Gold income vs upkeep determines treasury change per turn
+(positiveInfluence TotalGoldIncome   GoldTreasury)
+(negativeInfluence CityUnitGoldUpkeep GoldTreasury)
+
+
+; ============================================================
+; SCIENCE & TECHNOLOGY CYCLE
+; ============================================================
+
+; Science output (minus tech upkeep) accumulates research bulbs
+(positiveInfluence TotalScienceOutput BulbsResearched)
+(negativeInfluence TechUpkeep         BulbsResearched)
+
+; More bulbs vs cost determines research speed
+(positiveInfluence BulbsResearched ResearchProgress)
+(negativeInfluence ResearchCost    ResearchProgress)
+
+; Accumulated tech expands what can be built
+; (specific tech -> unit/improvement unlock captured in technology.kif)
+
+
+; ============================================================
+; HAPPINESS & CITY STATE
+; ============================================================
+
+; Luxury output makes citizens happy
+(positiveInfluence TotalLuxuryOutput HappyCount)
+(positiveInfluence CityLuxuryOutput  HappyCount)
+
+; Pollution and larger cities raise unhappiness
+(positiveInfluence CityPollution CityPollution)   ; self-reinforcing without cleanup
+(positiveInfluence CityPollution UnhappyCount)
+(positiveInfluence CitySize      UnhappyCount)
+
+; City state (disorder / peace / celebrating) follows from happiness balance
+(positiveInfluence HappyCount   CityState)   ; more happy -> higher state
+(negativeInfluence UnhappyCount CityState)
+(negativeInfluence AngryCount   CityState)
+
+; Disorder suppresses production
+(negativeInfluence UnhappyCount ShieldSurplus)  ; disorder halts builds
+
+; Celebrating cities get bonus production
+(positiveInfluence CityState FoodSurplus)     ; celebration bonus
+(positiveInfluence CityState ShieldSurplus)
+
+
+; ============================================================
+; UNIT UPKEEP BURDEN ON CITIES
+; ============================================================
+
+; Each unit levies upkeep costs against its home city
+(positiveInfluence UnitFoodUpkeep   CityUnitFoodUpkeep)
+(positiveInfluence UnitShieldUpkeep CityUnitShieldUpkeep)
+(positiveInfluence UnitGoldUpkeep   CityUnitGoldUpkeep)
+
+; Those burdens reduce city surpluses
+(negativeInfluence CityUnitFoodUpkeep   FoodSurplus)
+(negativeInfluence CityUnitShieldUpkeep ShieldSurplus)
+(negativeInfluence CityUnitGoldUpkeep   GoldTreasury)
+
+; Unpaid upkeep causes disbanding (implied: unit count drops)
+(negativeInfluence GoldTreasury UnitFoodUpkeep)   ; if treasury empty, units disband
+
+
+; ============================================================
+; TILE EXTRAS AFFECTING TILE OUTPUT
+; ============================================================
+
+; Source nodes are the *quantity* a tile improvement brings about
+; (processResult), deliberately distinct from the Extra symbol that names
+; the same feature in the world (hasExtra) — see processes.kif.
+(positiveInfluence IrrigationLevel TileFood   Tile)
+(positiveInfluence FarmlandLevel   TileFood   Tile)   ; Farmland > Irrigation food bonus
+(positiveInfluence MineLevel       TileShield Tile)
+(positiveInfluence OilMine         TileShield Tile)
+(positiveInfluence RoadLevel       TileTradeOutput Tile)
+(positiveInfluence RailroadLevel   TileTradeOutput Tile)
+
+; Roads and railroads also reduce movement cost
+(negativeInfluence RoadLevel     MovementCost Tile)
+(negativeInfluence RailroadLevel MovementCost Tile)
+
+; Pollution degrades tile output
+(negativeInfluence Pollution TileFood   Tile)
+(negativeInfluence Pollution TileShield Tile)
+
+
+; ============================================================
+; COMBAT
+; ============================================================
+
+(positiveInfluence AttackStrength  HP)    ; attacker wins -> defender loses HP
+(positiveInfluence DefenseStrength HP)    ; higher defense -> more HP retained
+(positiveInfluence Firepower       HP)    ; damage per round scales with firepower
+(positiveInfluence VeteranLevel    AttackStrength)
+(positiveInfluence VeteranLevel    DefenseStrength)
+
+; HP below threshold causes unit loss; full HP unit is combat effective
+(positiveInfluence HP AttackStrength)
+(positiveInfluence HP DefenseStrength)
+
+
+; ============================================================
+; GOVERNMENT EFFECTS
+; ============================================================
+
+; Democracy & Republic reduce corruption more than Despotism
+(negativeInfluence Democracy  Corruption)
+(negativeInfluence Republic   Corruption)
+(negativeInfluence Communism  Corruption)   ; also low corruption, different tradeoff
+
+; Anarchy suppresses all production
+(negativeInfluence Anarchy FoodSurplus)
+(negativeInfluence Anarchy ShieldSurplus)
+(negativeInfluence Anarchy TradeSurplus)
+
+; Democracy enables higher luxury->happiness conversion
+(positiveInfluence Democracy HappyCount)
+
+; Military units cause unhappiness under Republic and Democracy
+; (unit count -> unhappiness captured in actions.kif)
+
+
+; ============================================================
+; EXPANSION
+; ============================================================
+
+; Each founding event increments the city count.
+; CityCreated is an event quantity — it is +1 each time a city is founded.
+(positiveInfluence CityCreated CityCount)
+
+; NOTE: BuildSettlers → Settler → CityFounding is an *enablement* relationship,
+; not a causal influence.  It is represented via processRequires in processes.kif.
+; There is intentionally no positiveInfluence edge here: producing a Settler does
+; not automatically increment CityCount — the agent must still decide to found.
+
+; ============================================================
+; DIPLOMACY
+; ============================================================
+
+(positiveInfluence DiplomaticStance AIAttitude)   ; better stance -> warmer attitude
+(positiveInfluence AIAttitude GoldTreasury)        ; friendlier AIs trade/gift gold
+(negativeInfluence AIAttitude HP)                  ; hostile AIs more likely to attack

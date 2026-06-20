@@ -1,0 +1,133 @@
+; ============================================================
+; rules.kif
+; Horn clause rules for tile reasoning.
+;
+; Syntax: (<= consequent body1 body2 ...)
+;   Backward-chaining form: consequent holds when all body
+;   conditions hold.
+;   Variables: ?lowerCamelCase (e.g. ?tile, ?terrain, ?unit).
+;   (not (...)) in the body = negation as failure.
+;
+; These rules supplement the ground facts in the other .kif
+; files and are loaded into the static resolver Database by
+; build_static_db() in agent/planner.py.
+; ============================================================
+
+
+; ============================================================
+; WATER ACCESSIBILITY
+;
+; A tile is waterAccessible if any adjacent tile has a WaterSource
+; terrain (Ocean, Lake) or a WaterSource extra (River, Irrigation).
+; ============================================================
+
+(<= (waterAccessible ?tile)
+    (adjacentTile ?tile ?adj)
+    (terrainOf ?adj ?src)
+    (isa ?src WaterSource))
+
+(<= (waterAccessible ?tile)
+    (adjacentTile ?tile ?adj)
+    (hasExtra ?adj ?src)
+    (isa ?src WaterSource))
+
+
+; ============================================================
+; TERRAFORMABLE  (removed — now derived)
+;
+; The hand-authored terraformable(?process ?tile) rules used to mirror each
+; canApply body minus the unitAt precondition, for map-wide candidate search.
+; They are gone: Planner.tiles_for now derives candidates directly from the
+; canApply body with the positive-fluent preconditions dropped (the spatial
+; unitAt, and positive extra prerequisites like hasExtra Irrigation for
+; Farmland).  This is the single source of truth — one set of preconditions,
+; partitioned the same way the regression planner and execution monitor
+; partition it — and it deliberately widens the candidate set: a downstream
+; improvement now surfaces on tiles that do not yet satisfy its achievable
+; prerequisite, leaving that prerequisite's cost to scoring rather than
+; hiding the goal at candidate-generation time.
+; ============================================================
+
+
+; ============================================================
+; CAN APPLY
+;
+; canApply(?process ?unit ?tile) holds when all terrain/extra
+; preconditions for ?process hold AND the unit is already at
+; the tile.  Used for in-place confirmation at execution time.
+; ============================================================
+
+(<= (canApply TileIrrigation ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain IrrigatableTerrain)
+    (not (hasExtra ?tile Irrigation))
+    (not (hasExtra ?tile Farmland))
+    (not (cityAt ?tile))
+    (waterAccessible ?tile))
+
+(<= (canApply TileFarmland ?unit ?tile)
+    (techSatisfied TileFarmland)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain IrrigatableTerrain)
+    (hasExtra ?tile Irrigation)
+    (not (hasExtra ?tile Farmland))
+    (not (cityAt ?tile))
+    (waterAccessible ?tile))
+
+(<= (canApply TileMining ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain MineableTerrain)
+    (not (hasExtra ?tile Mine))
+    (not (cityAt ?tile)))
+
+(<= (canApply TileRoadBuilding ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain LandTerrain)
+    (not (hasExtra ?tile Road))
+    (not (cityAt ?tile)))
+
+(<= (canApply TileRailroad ?unit ?tile)
+    (techSatisfied TileRailroad)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain LandTerrain)
+    (hasExtra ?tile Road)
+    (not (hasExtra ?tile Railroad))
+    (not (cityAt ?tile)))
+
+(<= (canApply TileCultivating ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain ForestTerrain))
+
+(<= (canApply TileFortress ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain LandTerrain)
+    (not (hasExtra ?tile Fortress))
+    (not (cityAt ?tile)))
+
+(<= (canApply TilePlanting ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain IrrigatableTerrain))
+
+; CityFounding: a settler founds a city on the tile it stands on.
+; The minimum-separation-from-existing-cities precondition
+; (processMinSiteDistance CityFounding 2) is a site-SELECTION constraint
+; enforced during scoring in plan_for_settler, not a fluent the planner
+; chains actions to satisfy, so it is intentionally absent here.  What
+; this rule contributes is the fluent precondition the planner regresses
+; on — (unitAt ?unit ?tile) — letting CityFounding be handled by the same
+; general operator machinery as the tile improvements rather than a
+; special case.
+(<= (canApply CityFounding ?unit ?tile)
+    (unitAt ?unit ?tile)
+    (terrainOf ?tile ?terrain)
+    (isa ?terrain LandTerrain)
+    (not (processExcludedTerrain CityFounding ?terrain))
+    (not (cityAt ?tile)))

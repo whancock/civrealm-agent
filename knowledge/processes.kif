@@ -1,0 +1,413 @@
+; ============================================================
+; processes.kif
+; Process schemas for the CivRealm domain.
+;
+; Design principles:
+;   - A process has a spatial binding (one city, one unit, one tile…).
+;   - The accumulator model captures how it progresses over time:
+;       processDrivingQuantity  — the rate source (shields/turn, etc.)
+;       processAccumulator      — what builds up each turn
+;       processLimit            — threshold that triggers completion
+;   - Composite processes (Navigation) declare processDecomposesInto
+;     instead of an accumulator; runtime pathfinding handles the steps.
+;   - Background processes have no initiator; they run as long as the
+;     binding exists.
+;   - Default persistence rule (enforced in Python, not listed here):
+;       A process instance continues iff actor exists AND binding exists
+;       AND completion condition not yet met.
+;   - processContinuationCondition adds extra per-process checks beyond
+;     the universal default.
+;   - processBenefits states which functional subsystem a process serves.
+;     Omitted when benefit depends on the specific instance (e.g. what
+;     a city is building); use benefitOfProduction / techAddsSystemCapability
+;     for those.
+;
+; Predicates:
+;   (process X)
+;   (subProcess X Y)
+;   (processBoundTo X EntityType …)
+;   (processInitiator X ActionName)
+;   (processDrivingQuantity X Quantity)
+;   (processAccumulator X Quantity)
+;   (processLimit X Quantity)
+;   (processResult X Result)
+;   (processAdds X ?unit ?tile <effect-literal>)   - STRIPS add-effect (see below)
+;   (processDecomposesInto X StepType)
+;   (processContinuationCondition X Condition)
+;   (processBenefits X FunctionalSubsystem)
+;   (processSpatialRegion X SpatialRegion)  - the region type in which the process occurs
+; ============================================================
+
+
+; ============================================================
+; BACKGROUND PROCESSES
+; Always running as long as the binding exists.
+; The agent does not initiate these; it influences them by
+; managing the driving quantities.
+; ============================================================
+
+; ---- City food / growth cycle ------------------------------
+; Food surplus accumulates in food stock each turn.
+; When food stock reaches granary size the city grows by one.
+; When food stock drops below zero the city shrinks.
+(process CityGrowth)
+(isa CityGrowth BackgroundProcess)
+(processBoundTo         CityGrowth City)
+(processDrivingQuantity CityGrowth FoodSurplus)
+(processAccumulator     CityGrowth FoodStock)
+(processLimit           CityGrowth GranarySize)
+(processResult          CityGrowth CitySizeIncrease)
+(processBenefits        CityGrowth GrowthSystem)
+(processSpatialRegion   CityGrowth CityWorkableZone)
+
+; ---- City shield / production cycle ------------------------
+; Shield surplus accumulates each turn toward the current build cost.
+; Managed separately from CityProduction (the agent-initiated process
+; that *sets* the production target).
+(process CityShieldCycle)
+(isa CityShieldCycle BackgroundProcess)
+(processBoundTo         CityShieldCycle City)
+(processDrivingQuantity CityShieldCycle ShieldSurplus)
+(processAccumulator     CityShieldCycle ShieldStock)
+(processLimit           CityShieldCycle BuildCost)
+(processResult          CityShieldCycle ProductionComplete)
+(processSpatialRegion   CityShieldCycle CityWorkableZone)
+
+; ---- Research cycle ----------------------------------------
+; Science output accumulates toward the current tech cost each turn.
+(process ResearchCycle)
+(isa ResearchCycle BackgroundProcess)
+(processBoundTo         ResearchCycle Player)
+(processDrivingQuantity ResearchCycle TotalScienceOutput)
+(processAccumulator     ResearchCycle BulbsResearched)
+(processLimit           ResearchCycle ResearchCost)
+(processResult          ResearchCycle TechDiscovered)
+(processBenefits        ResearchCycle ResearchSystem)
+
+
+; ============================================================
+; AGENT PROCESSES — CITY
+; ============================================================
+
+; ---- Set production target ---------------------------------
+; The agent chooses what a city builds next.
+; This initiates the background CityShieldCycle for that item.
+; The benefit depends on WHAT is being built; look up via
+; benefitOfProduction at decision time.
+(process CityProduction)
+(isa CityProduction AgentProcess)
+(processBoundTo         CityProduction City)
+(processInitiator       CityProduction setProductionTarget)
+(processDrivingQuantity CityProduction ShieldSurplus)
+(processAccumulator     CityProduction ShieldStock)
+(processLimit           CityProduction BuildCost)
+(processResult          CityProduction ProductionItem)
+(processContinuationCondition CityProduction productionTargetUnchanged)
+; benefit is instance-dependent; use benefitOfProduction
+
+
+; ============================================================
+; AGENT PROCESSES — RESEARCH
+; ============================================================
+
+; ---- Set research target -----------------------------------
+; The agent chooses which technology to research next.
+; Drives the background ResearchCycle for that tech.
+; Benefit depends on which tech; look up via techAddsSystemCapability.
+(process ResearchProject)
+(isa ResearchProject AgentProcess)
+(processBoundTo         ResearchProject Player)
+(processInitiator       ResearchProject setResearchTarget)
+(processDrivingQuantity ResearchProject TotalScienceOutput)
+(processAccumulator     ResearchProject BulbsResearched)
+(processLimit           ResearchProject ResearchCost)
+(processResult          ResearchProject TechDiscovered)
+; benefit is instance-dependent; use techAddsSystemCapability
+
+
+; ============================================================
+; AGENT PROCESSES — TILE IMPROVEMENT
+; A worker is bound to a specific tile and makes incremental
+; progress each turn until the improvement is complete.
+; The driving quantity is effectively worker-turns (1 per turn
+; while the worker is active on the tile).
+; ============================================================
+
+(process TileImprovement)
+(isa TileImprovement AgentProcess)
+(processBoundTo         TileImprovement Worker Tile)
+(processInitiator       TileImprovement issueImprovementOrder)
+(processDrivingQuantity TileImprovement WorkerMoves)
+(processAccumulator     TileImprovement ImprovementProgress)
+(processLimit           TileImprovement ImprovementCost)
+(processResult          TileImprovement TileExtraAdded)
+(processContinuationCondition TileImprovement workerOnTile)
+(processSpatialRegion         TileImprovement Tile)
+; Cannot improve the city-centre tile (the game never offers improvement
+; actions there).  Chebyshev distance < 1 means dist=0 = same tile.
+; All subProcess subtypes inherit this via the planner's subProcess closure.
+(processMinSiteDistance TileImprovement 1)
+
+; Subtypes — same accumulator model, different initiator/result/benefit
+;
+; processResult names the causal-graph QUANTITY a process brings about
+; (IrrigationLevel, MineLevel, RoadLevel, ...) — the node influences.kif
+; reasons over, letting a domain-general reasoner walk straight from
+; "(processResult P ?quantity)" into "(positiveInfluence ?quantity ...)".
+; This quantity is deliberately DISTINCT from the Extra symbol that appears
+; in the world (Irrigation, Mine, Road), which lives in the processAdds
+; literal (hasExtra ?tile Extra).  The two were formerly one overloaded
+; symbol; splitting them keeps the causal view (quantity node) and the
+; planning view (world literal) from colliding — they are joined only
+; through the process name (see the OPERATOR EFFECTS section below).
+;
+; TileCultivating is the exception: its result is a terrain-type change
+; (which terrain you end up with depends on the source terrain), not a
+; single named Extra/Quantity, so it keeps the reified-event framing.
+
+(subProcess TileIrrigation    TileImprovement)
+(processInitiator TileIrrigation  irrigation)
+(processResult TileIrrigation     IrrigationLevel)
+(processBenefits TileIrrigation   GrowthSystem)
+
+(subProcess TileFarmland      TileImprovement)
+(processInitiator TileFarmland    irrigation)
+(processResult TileFarmland       FarmlandLevel)
+(processBenefits TileFarmland     GrowthSystem)
+
+(subProcess TileRoadBuilding  TileImprovement)
+(processInitiator TileRoadBuilding build_road)
+(processResult TileRoadBuilding   RoadLevel)
+(processBenefits TileRoadBuilding TransportationSystem)
+(processBenefits TileRoadBuilding EconomicSystem)
+
+(subProcess TileRailroad      TileImprovement)
+(processInitiator TileRailroad    build_railroad)
+(processResult TileRailroad       RailroadLevel)
+(processBenefits TileRailroad     TransportationSystem)
+(processBenefits TileRailroad     EconomicSystem)
+
+(subProcess TileMining        TileImprovement)
+(processInitiator TileMining      mine)
+(processResult TileMining         MineLevel)
+(processBenefits TileMining       EconomicSystem)
+
+(subProcess TileFortress      TileImprovement)
+(processInitiator TileFortress    fortress)
+(processResult TileFortress       Fortress)
+(processBenefits TileFortress     MilitarySystem)
+
+(subProcess TileCultivating   TileImprovement)
+(processInitiator TileCultivating cultivate)
+(processResult TileCultivating    TerrainConverted)
+(processBenefits TileCultivating  GrowthSystem)
+
+(subProcess TilePlanting      TileImprovement)
+(processInitiator TilePlanting    plant)
+(processResult TilePlanting       Forest)
+
+
+; ============================================================
+; AGENT PROCESSES — UNIT MOVEMENT
+; ============================================================
+
+; ---- Navigation (composite) --------------------------------
+; A unit moves from its current location toward a destination.
+; Decomposes at runtime into a sequence of discrete UnitMovement
+; steps (goto_N, goto_NE, etc.) determined by pathfinding.
+; No accumulator model — completion is determined by arrival.
+(process Navigation)
+(isa Navigation AgentProcess)
+(processBoundTo       Navigation Unit)
+(processInitiator     Navigation issueGotoOrder)
+(processDecomposesInto Navigation UnitMovement)
+(processResult        Navigation UnitAtDestination)
+; benefit depends on WHY the unit is navigating (delivery, attack,
+; scouting, founding) — resolved at the higher planning level
+
+; ---- Fortification -----------------------------------------
+; A unit fortifies in place, gaining a defense bonus next turn.
+; Single-turn commitment; treated as a one-step process.
+(process Fortification)
+(isa Fortification AgentProcess)
+(processBoundTo   Fortification Unit)
+(processInitiator Fortification issueFortifyOrder)
+(processResult    Fortification UnitFortified)
+(processBenefits      Fortification MilitarySystem)
+(processSpatialRegion Fortification Tile)
+
+
+; ============================================================
+; AGENT PROCESSES — CITY PRODUCTION (specific items)
+;
+; Each entry is a specialisation of CityProduction.
+; The generic framework mirrors tile improvements:
+;   subProcess BuildX CityProduction          — entity-type classifier
+;   processInitiator BuildX produce_X         — civrealm action key
+;   processResult BuildX XProduced            — lever quantity
+;   positiveInfluence XProduced <GoalQty>     — closes the causal chain
+;                                               (declared in influences.kif)
+;
+; The decision layer calls production_for_goal(goal), which walks
+; levers_for(db, goal_quantity), filters to CityProduction subtypes,
+; and returns the matching produce_* action — no hard-coding.
+; ============================================================
+
+; ---- Produce Settlers --------------------------------------
+; Building Settlers gives the agent the *capability* to found a new city,
+; but it does not itself cause CityCount to increase — the agent must
+; subsequently navigate the Settler to a site and issue build_city.
+; That causal gap is represented as a processRequires relationship:
+;   CityFounding requires a Settler (declared below in City Founding).
+; This planner uses that edge to reason backwards:
+;   goal=CityCount → needs CityFounding → requires Settler → build Settlers.
+(process BuildSettlers)
+(isa BuildSettlers AgentProcess)
+(subProcess BuildSettlers CityProduction)
+(processBoundTo BuildSettlers City)
+(processInitiator BuildSettlers produce_Settlers)
+(processResult BuildSettlers Settler)
+(processBenefits BuildSettlers ExpansionSystem)
+
+
+; ============================================================
+; AGENT PROCESSES — CITY FOUNDING
+; ============================================================
+
+; A settler converts itself into a new city in a single action.
+; There is no accumulation; the result is instantaneous.
+; Navigation to the founding site is a separate prior process.
+(process CityFounding)
+(isa CityFounding AgentProcess)
+(processBoundTo    CityFounding Settler Tile)
+(processInitiator  CityFounding build_city)
+(processResult     CityFounding CityCreated)
+; The entity this process brings into existence.  Lets a domain-general
+; scorer value a founding site by what the created City will *do*: walk
+; CityFounding --creates--> City --(processBoundTo)--> CityGrowth, whose
+; spatial region (CityWorkableZone) and tile-proximate (TileFood, derived
+; via the influence graph) define the site-quality aggregate — no hardcoded
+; "TileFood over the BFC" in Python.
+(processCreates    CityFounding City)
+; Terrain this process cannot occur on, beyond what LandTerrain already
+; excludes (Ocean is WaterTerrain).  Arctic is classified LandTerrain but is
+; not a valid city site; this fact carries that knowledge that previously
+; lived only in a Python constant.
+(processExcludedTerrain CityFounding Arctic)
+(processBenefits      CityFounding GrowthSystem)
+(processSpatialRegion CityFounding Tile)
+; Classic Freeciv: min_dist_bw_cities = 2.  Cannot found within Chebyshev
+; distance 2 of any existing city (i.e. dist < 2 is excluded).
+(processMinSiteDistance CityFounding 2)
+
+
+; ============================================================
+; AGENT PROCESSES — COMBAT
+; ============================================================
+
+; ---- Unit combat -------------------------------------------
+; An attacking unit engages a defending unit on the defender's tile.
+; The process ends when one unit is destroyed or the attacker retreats.
+(process Combat)
+(isa Combat AgentProcess)
+(processBoundTo   Combat Unit Unit)
+(processInitiator Combat issueAttackOrder)
+(processResult    Combat UnitDestroyed)
+(processBenefits  Combat MilitarySystem)
+(processSpatialRegion Combat Battlefield)
+
+
+; ============================================================
+; AGENT PROCESSES — DEFENCE
+; ============================================================
+
+; ---- City tile defence -------------------------------------
+; A unit fortifies on the city centre tile, garrisoning it.
+; Specialises Fortification: same initiating action, narrower spatial context.
+(process CityDefense)
+(isa CityDefense AgentProcess)
+(subProcess CityDefense Fortification)
+(processBoundTo   CityDefense Unit City)
+(processInitiator CityDefense issueFortifyOrder)
+(processResult    CityDefense CityDefended)
+(processBenefits  CityDefense MilitarySystem)
+(processSpatialRegion CityDefense Tile)
+
+; ---- City territory defence --------------------------------
+; Units patrol or hold positions across the city's national territory,
+; covering the full cultural border zone rather than just the centre tile.
+(process TerritoryDefense)
+(isa TerritoryDefense AgentProcess)
+(subProcess TerritoryDefense CityDefense)
+(processBoundTo   TerritoryDefense Unit City)
+(processInitiator TerritoryDefense issuePatrolOrder)
+(processResult    TerritoryDefense TerritorySecured)
+(processBenefits  TerritoryDefense MilitarySystem)
+(processSpatialRegion TerritoryDefense CityNationalTerritory)
+
+
+; ============================================================
+; OPERATOR EFFECTS  (STRIPS add lists)
+;
+;   (processAdds <Process> ?unit ?tile <effect-literal>)
+;
+; The add-effect of executing a process, expressed as a world-state
+; *literal* in the SAME vocabulary as the canApply/terraformable
+; preconditions (hasExtra, unitAt, cityAt …) — not as the bare quantity
+; symbol that processResult carries.  This is the planning-facing view of
+; an operator; processResult remains the causal-graph view (the quantity
+; node the influence graph reasons over).  The two are joined only through
+; the process name, never by a shared symbol — so they may diverge freely
+; (e.g. CityFounding's result quantity is CityCreated, but its add-effect
+; literal is (cityAt ?tile)).
+;
+; The literal is MENTIONED, not used: it is data the planner instantiates
+; (grounds ?unit/?tile by unification) and asserts, never a goal the
+; resolver proves.  A process's full add list is the SET of its
+; processAdds facts; an empty/absent set means "no relational effect".
+; The ?unit/?tile slots are bound positionally to the plan's unit and
+; target tile; an effect literal uses whichever of them it needs.
+;
+; processDeletes (delete list) mirrors this shape; none are needed yet.
+; ============================================================
+
+; ---- Tile improvements: add the named Extra at the worked tile ----
+(processAdds TileIrrigation   ?unit ?tile (hasExtra ?tile Irrigation))
+(processAdds TileFarmland     ?unit ?tile (hasExtra ?tile Farmland))
+(processAdds TileRoadBuilding ?unit ?tile (hasExtra ?tile Road))
+(processAdds TileRailroad     ?unit ?tile (hasExtra ?tile Railroad))
+(processAdds TileMining       ?unit ?tile (hasExtra ?tile Mine))
+(processAdds TileFortress     ?unit ?tile (hasExtra ?tile Fortress))
+(processAdds TilePlanting     ?unit ?tile (hasExtra ?tile Forest))
+; TileCultivating converts the terrain type rather than adding an Extra,
+; so its effect is a terrainOf change (delete+add) — deferred until the
+; planner needs to reason over terrain transitions.
+
+; ---- Navigation: the unit ends up at the destination tile ----
+; This is the add-effect that satisfies the (unitAt ?unit ?tile) fluent
+; precondition of every tile-improvement and founding operator — the join
+; the recursive planner uses to chain a NAVIGATE step ahead of an EXECUTE.
+(processAdds Navigation       ?unit ?tile (unitAt ?unit ?tile))
+
+; ---- City founding: a city comes into existence at the tile ----
+(processAdds CityFounding     ?unit ?tile (cityAt ?tile))
+
+; ---- Research: satisfying a technology ----
+; This explicitly declares that researching a technology achieves the
+; techSatisfied fluent for that specific technology.
+(processAdds ResearchProject  ?unit ?tile (techSatisfied ?tech))
+
+
+; ============================================================
+; PROCESS CONTROLLERS
+; Which subsystem/controller is responsible for executing the process.
+; ============================================================
+
+(processController CityProduction   city)
+(processController ResearchProject  tech)
+(processController TileImprovement  unit)
+(processController Navigation       unit)
+(processController Fortification    unit)
+(processController CityFounding     unit)
+(processController Combat           unit)
+

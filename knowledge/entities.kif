@@ -1,0 +1,133 @@
+; ============================================================
+; entities.kif
+; Top-level entity types in the CivRealm domain.
+;
+; Predicates used:
+;   (isa X Class)          - X is an instance of Class
+;   (subclass X Y)         - every X is also a Y
+; ============================================================
+
+; ---- Root classes -------------------------------------------
+
+(subclass CivEntity Thing)
+
+; Processes are first-class entities in the ontology.
+; A BackgroundProcess runs continuously without an explicit initiator
+; (e.g. city food cycle); an AgentProcess is started by an agent action.
+(subclass Process        Thing)
+(subclass BackgroundProcess Process)
+(subclass AgentProcess   Process)
+
+; Subtypes declared in processes.kif
+
+(subclass City       CivEntity)
+(subclass Unit       CivEntity)
+(subclass Tile       CivEntity)
+(subclass Player     CivEntity)
+(subclass Technology CivEntity)
+(subclass Government CivEntity)
+(subclass Improvement CivEntity)   ; city building / wonder
+(subclass Extra      CivEntity)    ; tile improvement (road, mine, etc.)
+(subclass Resource   CivEntity)    ; special tile resource
+
+; ---- Quantity taxonomy --------------------------------------
+
+(subclass Quantity           Thing)
+(subclass CityQuantity       Quantity)
+(subclass UnitQuantity       Quantity)
+(subclass TileQuantity       Quantity)
+(subclass PlayerQuantity     Quantity)
+(subclass TechQuantity       Quantity)
+
+; Functional subsystems are abstract quantities at the top of the
+; influence graph. Concrete quantities influence them via positiveInfluence
+; / negativeInfluence edges, just like any other quantity.
+(subclass FunctionalSubsystem Quantity)
+
+; ---- Government types ---------------------------------------
+
+(isa Anarchy    Government)
+(isa Despotism  Government)
+(isa Monarchy   Government)
+(isa Communism  Government)
+(isa Republic   Government)
+(isa Democracy  Government)
+
+; ---- Terrain types ------------------------------------------
+
+(subclass Terrain Thing)
+
+(isa Grassland Terrain)
+(isa Plains    Terrain)
+(isa Hills     Terrain)
+(isa Mountains Terrain)
+(isa Desert    Terrain)
+(isa Tundra    Terrain)
+(isa Arctic    Terrain)
+(isa Jungle    Terrain)
+(isa Forest    Terrain)
+(isa Swamp     Terrain)
+(isa Ocean     Terrain)
+(isa Coast     Terrain)
+
+; ---- Terrain groups -----------------------------------------
+; Semantic groupings used by precondition rules.
+
+(subclass TerrainGroup Thing)
+
+(isa IrrigatableTerrain TerrainGroup)
+(isa MineableTerrain    TerrainGroup)
+(isa ForestTerrain      TerrainGroup)
+(isa LandTerrain        TerrainGroup)
+(isa WaterTerrain       TerrainGroup)
+
+(isa Grassland IrrigatableTerrain)
+(isa Plains    IrrigatableTerrain)
+(isa Hills     IrrigatableTerrain)
+(isa Desert    IrrigatableTerrain)
+
+(isa Hills     MineableTerrain)
+(isa Mountains MineableTerrain)
+(isa Desert    MineableTerrain)
+(isa Tundra    MineableTerrain)
+
+(isa Forest ForestTerrain)
+(isa Jungle ForestTerrain)
+
+(isa Grassland LandTerrain)
+(isa Plains    LandTerrain)
+(isa Hills     LandTerrain)
+(isa Mountains LandTerrain)
+(isa Desert    LandTerrain)
+(isa Tundra    LandTerrain)
+(isa Arctic    LandTerrain)
+(isa Jungle    LandTerrain)
+(isa Forest    LandTerrain)
+(isa Swamp     LandTerrain)
+
+(isa Ocean WaterTerrain)
+(isa Coast WaterTerrain)
+
+; ---- Water source -------------------------------------------
+; Anything that satisfies the irrigation adjacency requirement.
+
+(subclass WaterSource Thing)
+
+(isa Ocean      WaterSource)
+(isa Coast      WaterSource)
+(isa River      WaterSource)   ; River is an Extra
+(isa Irrigation WaterSource)   ; adjacent existing irrigation also counts
+
+; ---- Extra (tile improvement) types -------------------------
+
+(isa Irrigation  Extra)
+(isa Mine        Extra)
+(isa OilMine     Extra)
+(isa Farmland    Extra)
+(isa Road        Extra)
+(isa Railroad    Extra)
+(isa River       Extra)
+(isa Fortress    Extra)
+(isa Airbase     Extra)
+(isa Pollution   Extra)
+(isa Hut         Extra)
